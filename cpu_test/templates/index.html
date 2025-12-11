@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CPU Scheduling Simulator</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:"Poppins",sans-serif;}
+body{background:linear-gradient(135deg,#0d1117,#14212b,#1b2f3a);min-height:100vh;padding:50px 20px;color:#fff;}
+.container{max-width:1000px;margin:auto;}
+.title{text-align:center;font-size:42px;margin-bottom:35px;font-weight:600;color:#4fc3f7;}
+.card{background:rgba(255,255,255,0.08);backdrop-filter:blur(15px);padding:35px;border-radius:18px;margin:30px 0;border:1px solid rgba(255,255,255,0.18);}
+.card h2{margin-bottom:25px;font-size:24px;border-left:4px solid #4fc3f7;padding-left:12px;}
+.row{margin-bottom:25px;display:flex;flex-direction:column;gap:8px;}
+label{font-weight:500;margin-bottom:3px;}
+input, select{padding:14px;border-radius:10px;border:none;outline:none;background:rgba(255,255,255,0.2);color:#fff;font-size:15px;}
+select option{background:#0d1117;color:#fff;}
+.add-btn,.simulate-btn,.remove-btn{padding:12px 22px;border:none;border-radius:12px;cursor:pointer;background:#4fc3f7;color:#000;font-weight:600;transition:0.25s;font-size:15px;}
+.add-btn:hover,.simulate-btn:hover{background:#81d4fa;}
+.simulate-btn{width:100%;margin-top:25px;font-size:20px;}
+table{width:100%;border-collapse:separate;border-spacing:12px 12px;}
+th{background:rgba(255,255,255,0.12);padding:15px;border-radius:14px;color:#fff;text-align:center;}
+td{padding:15px;background:rgba(255,255,255,0.06);border-radius:14px;text-align:center;}
+td input{width:80px;}
+.remove-btn{background:#ff6b6b;color:#fff;}
+.remove-btn:hover{background:#ff8787;}
+.gantt{display:flex;gap:15px;margin-top:25px;flex-wrap:wrap;}
+.block{padding:15px 25px;border-radius:14px;background:rgba(79,195,247,0.25);border:2px solid #4fc3f7;font-weight:600;font-size:16px;text-align:center;}
+.averages{margin-top:30px;display:grid;grid-template-columns:1fr 1fr;gap:20px;}
+.avg-box{background:rgba(79,195,247,0.15);border:1px solid #4fc3f7;padding:20px;border-radius:14px;text-align:center;}
+.avg-box strong{display:block;color:#4fc3f7;font-size:14px;margin-bottom:8px;}
+.avg-box .value{font-size:32px;font-weight:600;}
+</style>
+</head>
+<body>
+<div class="container">
+<h1 class="title">CPU Scheduling Simulator</h1>
+
+<form method="POST" id="simForm">
+<div class="card">
+<h2>Algorithm Selection</h2>
+<div class="row">
+<label>Algorithm</label>
+<select name="algorithm" id="algorithm" required onchange="togglePriority()">
+<option value="FCFS">First Come First Serve (FCFS)</option>
+<option value="SJF">Shortest Job First (SJF)</option>
+<option value="RR">Round Robin (RR)</option>
+<option value="Priority">Priority Scheduling</option>
+</select>
+</div>
+<div class="row">
+<label>Time Quantum (for RR)</label>
+<input type="number" name="quantum" value="2">
+</div>
+</div>
+
+<div class="card">
+<h2>Processes</h2>
+<table>
+<thead>
+<tr><th>PID</th><th>Arrival Time</th><th>Burst Time</th><th class="priority-col" style="display:none;">Priority</th><th>Action</th></tr>
+</thead>
+<tbody id="processTable">
+<tr>
+<td><input type="text" name="pid" required></td>
+<td><input type="number" name="at" required></td>
+<td><input type="number" name="bt" required></td>
+<td class="priority-col" style="display:none;"><input type="number" name="priority" value="1"></td>
+<td><button type="button" class="remove-btn" onclick="removeRow(this)">X</button></td>
+</tr>
+</tbody>
+</table>
+<button type="button" class="add-btn" onclick="addProcess()">+ Add Process</button>
+</div>
+
+<button type="submit" class="simulate-btn">▶ Simulate Scheduling</button>
+</form>
+
+{% if gantt %}
+<div class="card">
+<h2>Gantt Chart</h2>
+<div class="gantt">
+{% for g in gantt %}
+<div class="block">{{ g.pid }} ({{ g.start }}-{{ g.end }})</div>
+{% endfor %}
+</div>
+</div>
+
+<div class="card">
+<h2>Results</h2>
+<table>
+<thead>
+<tr><th>PID</th><th>AT</th><th>BT</th><th>CT</th><th>TAT</th><th>WT</th><th>RT</th></tr>
+</thead>
+<tbody>
+{% for p in processes %}
+<tr>
+<td>{{ p.pid }}</td>
+<td>{{ p.at }}</td>
+<td>{{ p.bt }}</td>
+<td>{{ p.ct }}</td>
+<td>{{ p.tat }}</td>
+<td>{{ p.wt }}</td>
+<td>{{ p.rt }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+
+<div class="averages">
+<div class="avg-box">
+<strong>Average Waiting Time</strong>
+<div class="value">{{ avg_wt }}</div>
+</div>
+<div class="avg-box">
+<strong>Average Turnaround Time</strong>
+<div class="value">{{ avg_tat }}</div>
+</div>
+</div>
+</div>
+{% endif %}
+
+</div>
+
+<script>
+function addProcess() {
+    const table = document.getElementById('processTable');
+    const row = table.insertRow();
+    row.innerHTML = `<td><input type="text" name="pid" required></td>
+                     <td><input type="number" name="at" required></td>
+                     <td><input type="number" name="bt" required></td>
+                     <td class="priority-col" style="display:none;"><input type="number" name="priority" value="1"></td>
+                     <td><button type="button" class="remove-btn" onclick="removeRow(this)">X</button></td>`;
+}
+
+function removeRow(btn) {
+    const row = btn.parentNode.parentNode;
+    row.parentNode.removeChild(row);
+}
+
+// Show Priority column only for Priority Scheduling
+function togglePriority() {
+    const algo = document.getElementById('algorithm').value;
+    const show = (algo === "Priority");
+    document.querySelectorAll('.priority-col').forEach(td=>{
+        td.style.display = show ? "table-cell" : "none";
+    });
+}
+</script>
+</body>
+</html>
